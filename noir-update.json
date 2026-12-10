@@ -1,8 +1,8 @@
 {
-  "versionCode": 28,
-  "versionName": "0.5.17",
-  "sha256": "1efd700619e8f47d32c91b003982335eef7463f88a934f6731cf218405f1aff1",
-  "notes": "Fix for the occasional black screen: NOIR now repairs itself if its screen breaks, and holding Back always opens a NOIR menu (Restart / Reload / Diagnostics). New: Settings → System → Diagnostics.",
-  "publishedAt": "2026-12-10T19:43:16.876Z",
-  "apkUrl": "https://raw.githubusercontent.com/bcrew11/noir-os/updates/noir-launcher-0.5.17.apk"
+  "versionCode": 29,
+  "versionName": "0.5.18",
+  "sha256": "222aba3663e1f6d1d0e269288901f0e3b6c71737a92ecaa8c2e49c897137a557",
+  "notes": "NOIR's own Ambient screen now appears when you leave it on Home, instead of Google's screensaver (the TV still powers down after 4 hours untouched).",
+  "publishedAt": "2026-12-10T19:54:29.311Z",
+  "apkUrl": "https://raw.githubusercontent.com/bcrew11/noir-os/updates/noir-launcher-0.5.18.apk"
 }
