@@ -8,6 +8,7 @@
  */
 import { setAudioActive } from './sound.ts';
 import { useUI } from '../store/ui.ts';
+import { diagLog } from './diag.ts';
 
 const SLEEP_AFTER_MS = 20_000;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -16,10 +17,10 @@ export function setBackground(bg: boolean) {
   clearTimeout(timer);
   if (bg) {
     setAudioActive(false);
-    timer = setTimeout(() => useUI.setState({ asleep: true }), SLEEP_AFTER_MS);
+    timer = setTimeout(() => { useUI.setState({ asleep: true }); diagLog('ui-asleep'); }, SLEEP_AFTER_MS);
   } else {
     setAudioActive(true);
-    if (useUI.getState().asleep) useUI.setState({ asleep: false, lastActivity: Date.now() });
+    if (useUI.getState().asleep) { useUI.setState({ asleep: false, lastActivity: Date.now() }); diagLog('ui-awake'); }
   }
 }
 

@@ -20,6 +20,7 @@ import { widgetInput } from '../lib/apps.ts';
 import { androidBridge, installedApps, isStandalone, readUpdateStatus } from '../lib/android.ts';
 import { useUpdateStatus } from '../hooks/useUpdate.ts';
 import { useUI } from '../store/ui.ts';
+import { diagEvents, type DiagEvent } from '../lib/diag.ts';
 
 const SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
@@ -460,6 +461,7 @@ function UpdateGroup() {
 
 function SystemSection({ s }: { s: NoirState }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [log, setLog] = useState<DiagEvent[] | null>(null);
   const [diag, setDiag] = useState<Record<string, unknown> | null>(null);
   const sys = s.settings.system;
   const inputs = [null, ...(s.tv.inputs.length ? s.tv.inputs.map((i) => i.id) : Object.keys(s.settings.inputs))];
@@ -480,6 +482,7 @@ function SystemSection({ s }: { s: NoirState }) {
         <FRow id="sy-mode" title="Deployment" value={deploymentLabel} />
         <FRow id="sy-fps" icon={Activity} title="Show frame rate" hint="A small readout in the corner for checking smoothness on this device." right={<Toggle on={s.settings.appearance.showFps} />}
           onSelect={() => void patchSettings({ appearance: { showFps: !s.settings.appearance.showFps } })} />
+        <FRow id="sy-log" icon={Activity} title="Diagnostics" hint="What NOIR did recently (starts, sleep/wake, errors). Also available by holding Back." onSelect={() => setLog(diagEvents().slice(-60).reverse())} />
         {!standalone && <FRow id="sy-diag" icon={Activity} title="Connection diagnostics" onSelect={() => void api<Record<string, unknown>>('/api/diagnostics').then(setDiag)} />}
         {!standalone && <FRow id="sy-refresh" icon={RefreshCw} title="Refresh TV state, logos and photos" onSelect={() => void api('/api/tv/refresh', { body: {} }).then(() => pushToast({ tone: 'success', title: 'Refreshed' }))} />}
       </Group>
@@ -492,6 +495,18 @@ function SystemSection({ s }: { s: NoirState }) {
         <FRow id="sy-reset" icon={RotateCcw} title="Reset preferences" hint={standalone ? 'Restores default settings. Installed apps are not affected.' : 'Restores default settings. Pairings are kept.'} onSelect={() => setConfirmReset(true)} />
       </Group>
       <AnimatePresence>
+        {log && (
+          <Dialog key="log" title="Diagnostics" subtitle="Newest first. If something goes wrong, a photo of this helps track it down." onClose={() => setLog(null)} width="w-[60rem]">
+            <div className="max-h-[40rem] overflow-y-auto pr-2 font-mono text-[0.95rem] leading-relaxed text-fg-muted">
+              {log.length === 0 ? <p>No events yet.</p> : log.map((ev, i) => (
+                <div key={i} className={/error|gone|reload|crash/.test(ev.e) ? 'text-amber-200' : ''}>
+                  {new Date(ev.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}  {ev.e}{ev.d ? `  ${ev.d}` : ''}
+                </div>
+              ))}
+            </div>
+            <FButton id="log-close" className="mt-5" label="Close" autoFocus onSelect={() => setLog(null)} />
+          </Dialog>
+        )}
         {confirmReset && (
           <Dialog key="reset" title="Reset all preferences?" subtitle="Appearance, Home layout, input names and ambient settings return to defaults." onClose={() => setConfirmReset(false)} width="w-[38rem]">
             <div className="flex gap-4">

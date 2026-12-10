@@ -78,8 +78,11 @@ class MainActivity : Activity() {
                 }
                 // Android may kill the page's renderer process to free memory (e.g. while YouTube or
                 // Netflix is open). Unhandled, that takes the whole launcher down; instead, rebuild it.
+                override fun onPageFinished(view: WebView, url: String) { if (view === web) pageLoaded = true }
                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    Diag.log("renderer-gone", if (detail.didCrash()) "crashed" else "killed by the system (memory)")
                     if (view !== web) return true
+                    pageLoaded = false
                     root.removeView(view)
                     view.destroy()
                     web = createWebView()
@@ -94,6 +97,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diag.init(this)
+        Diag.log("start", "version ${BuildConfig.VERSION_NAME}")
         web = createWebView()
         root = android.widget.FrameLayout(this)
         root.addView(web, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
@@ -122,6 +127,36 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.__noirIntroDone && window.__noirIntroDone()", null)
     }
     @Volatile private var introFinished = false
+
+    private var backMenuShown = false
+
+    private fun showNoirMenu() {
+        Diag.log("menu", "Back held")
+        val items = arrayOf("Restart NOIR", "Reload the screen", "Show diagnostics", "NOIR server (advanced)")
+        AlertDialog.Builder(this)
+            .setTitle("NOIR")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> { Diag.log("restart", "from the Back menu"); RestartActivity.restart(this) }
+                    1 -> { Diag.log("reload", "from the Back menu"); pageLoaded = false; load() }
+                    2 -> showDiagnostics()
+                    3 -> askServer()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** The launcher's own log, readable even when the page can't draw. */
+    private fun showDiagnostics() {
+        val fmt = java.text.SimpleDateFormat("MMM d HH:mm:ss", java.util.Locale.US)
+        val list = try { JSONArray(Diag.events()) } catch (_: Exception) { JSONArray() }
+        val text = (maxOf(0, list.length() - 40) until list.length()).reversed().joinToString("\n") { i ->
+            val o = list.getJSONObject(i)
+            "${fmt.format(java.util.Date(o.optLong("t")))}  ${o.optString("e")}  ${o.optString("d")}".trim()
+        }.ifEmpty { "No events yet." }
+        AlertDialog.Builder(this).setTitle("NOIR diagnostics (newest first)").setMessage(text).setPositiveButton("Close", null).show()
+    }
 
     private fun askServer() {
         val input = EditText(this).apply {
@@ -211,13 +246,40 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (!::web.isInitialized) return
+        Diag.log("wake")
         web.onResume()
         web.settings.offscreenPreRaster = true
         web.evaluateJavascript("window.__noirBackground && window.__noirBackground(false)", null)
+        scheduleWatchdog()
+    }
+
+    /**
+     * Black-screen guard: a moment after NOIR comes back on screen, ask the page whether it's alive
+     * and showing its interface. If it doesn't answer properly, reload it — a black screen is never
+     * left in place waiting for the device to restart.
+     */
+    @Volatile private var pageLoaded = false
+    private val watchdog = Runnable { checkPage(attempt = 1) }
+    private fun scheduleWatchdog() {
+        web.removeCallbacks(watchdog)
+        web.postDelayed(watchdog, 3000)
+    }
+    private fun checkPage(attempt: Int) {
+        if (!pageLoaded || isFinishing) return
+        web.evaluateJavascript("(function(){try{return window.__noirAlive?window.__noirAlive():'no-hook'}catch(e){return 'error'}})()") { result ->
+            val r = result?.trim('"') ?: "null"
+            if (r == "ok") return@evaluateJavascript
+            if (attempt < 2) { web.postDelayed({ checkPage(attempt + 1) }, 2500); return@evaluateJavascript }
+            Diag.log("watchdog-reload", "page answered: $r")
+            pageLoaded = false
+            web.loadUrl((serverUrl() ?: bundledUrl).let { it + (if ('?' in it) "&" else "?") + "noboot=1" })
+        }
     }
 
     override fun onStop() {
+        Diag.log("sleep")
         if (::web.isInitialized) {
+            web.removeCallbacks(watchdog)
             web.evaluateJavascript("window.__noirBackground && window.__noirBackground(true)", null)
             web.settings.offscreenPreRaster = false
             web.onPause()
@@ -228,7 +290,10 @@ class MainActivity : Activity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // The system is short on memory (a streaming app needs it): drop what can be rebuilt.
-        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) NowPlayingReader.trim()
+        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+            NowPlayingReader.trim()
+            Diag.log("memory-low", "level $level")
+        }
     }
 
     /**
@@ -273,13 +338,17 @@ class MainActivity : Activity() {
             return true
         }
         // Long-press BACK opens the (optional) server dialog; BACK never exits the launcher.
+        // BACK never exits the launcher. Holding it ~1.5 s opens NOIR's own (native) menu, which works
+        // even if the page is black or frozen: Restart NOIR, Reload screen, Diagnostics, server.
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount == 0) event.startTracking()
-                if (event.isLongPress) { askServer(); return true }
-            }
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && (event.flags and KeyEvent.FLAG_CANCELED_LONG_PRESS) == 0) {
-                web.evaluateJavascript("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))", null)
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) backMenuShown = false
+                    else if (!backMenuShown && event.eventTime - event.downTime >= 1500) { backMenuShown = true; showNoirMenu() }
+                }
+                KeyEvent.ACTION_UP -> if (!backMenuShown && !event.isCanceled) {
+                    web.evaluateJavascript("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))", null)
+                }
             }
             return true
         }
@@ -385,6 +454,13 @@ class MainActivity : Activity() {
             if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+
+        /** Diagnostics: the launcher's log (JSON), and a way for the page to add to it. */
+        @JavascriptInterface
+        fun diagEvents(): String = Diag.events()
+
+        @JavascriptInterface
+        fun diagLog(event: String, detail: String) = Diag.log(event.take(40), detail.take(400))
 
         /** Settings → System → Restart NOIR: a full restart (fresh process), intro included. */
         @JavascriptInterface

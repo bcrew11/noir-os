@@ -19,6 +19,8 @@ export interface AndroidBridge {
   restart?(): void;
   keepAwake?(on: boolean): void;
   introFinished?(): boolean;
+  diagEvents?(): string;
+  diagLog?(event: string, detail: string): void;
   nowPlaying(): string;
   openNotificationAccess(): boolean;
   openSystemSettings(): void;

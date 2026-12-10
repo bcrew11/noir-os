@@ -85,7 +85,8 @@ been confirmed.
 - **D-pad** moves, **OK** opens, **hold OK** on an app for options (move, remove, Google Play), **Back** goes back, **Home** returns to NOIR's home.
 - New apps installed from Google Play appear in the **App Library** automatically.
 - Apps that aren't installed show **Get**; selecting one opens its Google Play page.
-- **Hold Back for 2 seconds** for an advanced option: pointing NOIR at a NOIR server. Leave it empty.
+- **Hold Back for about 2 seconds** for NOIR's own menu — it works even if the screen is black or frozen: **Restart NOIR**, **Reload the screen**, **Show diagnostics**, and an advanced server option (leave that empty).
+- **Settings → System → Diagnostics** lists what NOIR did recently (starts, sleep/wake, errors). If something goes wrong, a photo of it helps track the problem down.
 
 ## Phone remote (iPhone or Android)
 
