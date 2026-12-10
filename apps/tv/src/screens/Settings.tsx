@@ -388,7 +388,7 @@ function ScreensaverRow() {
   }, [bridge]);
   return (
     <FRow id="am-saver" icon={MountainSnow} title={on ? 'NOIR is your screensaver' : 'Use NOIR as the screensaver'}
-      hint={on ? 'Replaces Google’s ambient mode, using the theme above.' : 'Replaces Google’s screensaver everywhere, not just inside NOIR. From your Mac: adb shell settings put secure screensaver_components app.noir.launcher/.NoirDream'}
+      hint={on ? 'Replaces Google’s ambient mode everywhere, using the theme above.' : 'While NOIR is open, its own Ambient screen already replaces Google’s screensaver. To use NOIR’s inside other apps too, from your Mac: adb shell settings put secure screensaver_components app.noir.launcher/.NoirDream'}
       value={on ? '' : 'Set up'}
       onSelect={() => { if (!on && !bridge?.openScreensaverSettings?.()) pushToast({ tone: 'info', title: 'Use the adb command shown here' }); }} />
   );

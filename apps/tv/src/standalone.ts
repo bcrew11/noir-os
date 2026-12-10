@@ -11,6 +11,7 @@ import {
 } from '@noir/core';
 import { pushToast, setLocalBackend, useNoir } from '@noir/ui';
 import { askConfirm } from './store/confirm.ts';
+import { useUI } from './store/ui.ts';
 import { androidBridge, installedApps, packageCache, type NowPlaying } from './lib/android.ts';
 import { allApps, launchApp } from './lib/apps.ts';
 import { loadSaved } from './lib/saved.ts';
@@ -224,18 +225,36 @@ export function startStandalone() {
     if (document.visibilityState === 'visible') { apps = discoverApps(); publish(); }
   });
 
-  // Keep the TV awake while music plays (released a minute after it stops, so normal sleep still works).
+  /*
+   * Keep the TV awake (the launcher holds FLAG_KEEP_SCREEN_ON on NOIR's window) when:
+   *  - music is playing (and for a minute after it stops), so the TV doesn't switch off mid-song;
+   *  - NOIR's own ambient screen is enabled: Google TV's screensaver would otherwise start on the
+   *    stick's shorter timer and replace it. NOIR shows its Ambient screen after the chosen wait
+   *    instead, and lets go after 4 hours without the remote, so the TV's power saving still applies.
+   * The flag only affects NOIR's own window; other apps are unaffected.
+   */
+  const AMBIENT_HOLD_MS = 4 * 60 * 60_000;
   let awake = false;
-  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let musicStoppedAt = 0;
+  let wasPlaying = false;
   const setAwake = (on: boolean) => {
     if (on === awake) return;
     awake = on;
     try { androidBridge()?.keepAwake?.(on); } catch { /* older launcher */ }
   };
-  useNoir.subscribe((s) => {
-    if (s.state?.music.isPlaying) { clearTimeout(releaseTimer); releaseTimer = undefined; setAwake(true); }
-    else if (awake && !releaseTimer) releaseTimer = setTimeout(() => { releaseTimer = undefined; setAwake(false); }, 60_000);
-  });
+  const evaluateAwake = () => {
+    const s = useNoir.getState().state;
+    const playing = !!s?.music.isPlaying;
+    if (wasPlaying && !playing) { musicStoppedAt = Date.now(); setTimeout(evaluateAwake, 60_500); } // release right on time
+    wasPlaying = playing;
+    const music = playing || Date.now() - musicStoppedAt < 60_000;
+    const ambient = (s?.settings.ambient.idleMinutes ?? 0) > 0 && Date.now() - useUI.getState().lastActivity < AMBIENT_HOLD_MS;
+    setAwake(music || ambient);
+  };
+  useNoir.subscribe(evaluateAwake);
+  useUI.subscribe((u, prev) => { if (u.lastActivity !== prev.lastActivity) evaluateAwake(); });
+  setInterval(evaluateAwake, 30_000);
+  evaluateAwake();
 
   // Now-playing: poll the device's media session only while NOIR is visible.
   const tick = () => {
