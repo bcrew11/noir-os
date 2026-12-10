@@ -1,8 +1,8 @@
 {
-  "versionCode": 27,
-  "versionName": "0.5.16",
-  "sha256": "9d37302a301800bc74397827f2ad705614f53c09b7dd378ac842a32191a46e44",
-  "notes": "NOIR now gets out of the way while you watch: its screen sleeps while another app is open, freeing the stick for YouTube, Netflix and others. Phone remote and lights keep working.",
-  "publishedAt": "2026-11-10T21:09:02.985Z",
-  "apkUrl": "https://raw.githubusercontent.com/bcrew11/noir-os/updates/noir-launcher-0.5.16.apk"
+  "versionCode": 28,
+  "versionName": "0.5.17",
+  "sha256": "1efd700619e8f47d32c91b003982335eef7463f88a934f6731cf218405f1aff1",
+  "notes": "Fix for the occasional black screen: NOIR now repairs itself if its screen breaks, and holding Back always opens a NOIR menu (Restart / Reload / Diagnostics). New: Settings → System → Diagnostics.",
+  "publishedAt": "2026-12-10T19:43:16.876Z",
+  "apkUrl": "https://raw.githubusercontent.com/bcrew11/noir-os/updates/noir-launcher-0.5.17.apk"
 }
